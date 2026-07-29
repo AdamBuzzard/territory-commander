@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Territory Commander — Armstrong Territory Intelligence | Adam Buzzard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root {
+    --bg: #0c0e14;
+    --surface: #151821;
+    --surface2: #1c2030;
+    --border: #2a2e42;
+    --text: #e2e4ef;
+    --text-muted: #7b7f96;
+    --accent: #6c5ce7;
+    --accent2: #a29bfe;
+    --green: #00b894;
+    --green-bg: rgba(0,184,148,0.12);
+    --blue: #0984e3;
+    --blue-bg: rgba(9,132,227,0.12);
+    --orange: #e17055;
+    --orange-bg: rgba(225,112,85,0.12);
+    --yellow: #fdcb6e;
+    --yellow-bg: rgba(253,203,110,0.12);
+    --pink: #fd79a8;
+    --cyan: #00cec9;
+    --red: #d63031;
+    --armstrong: #228B22;
+    --armstrong-bg: rgba(34,139,34,0.15);
+}
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Inter',sans-serif; background:var(--bg); color:var(--text); overflow:hidden; height:100vh; }
+
+/* === LAYOUT === */
+.app { display:grid; grid-template-columns:340px 1fr; grid-template-rows:56px 1fr; height:100vh; }
+.topbar { grid-column:1/-1; background:linear-gradient(135deg,#151821,#1a1040,#151821); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; padding:0 20px; z-index:1000; }
+.topbar h1 { font-size:16px; font-weight:800; }
+.topbar h1 .logo { color:var(--armstrong); }
+.topbar h1 .sep { color:var(--border); margin:0 8px; }
+.topbar h1 .cmd { background:linear-gradient(135deg,var(--accent2),var(--accent)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+.topbar-stats { display:flex; gap:16px; font-size:12px; }
+.topbar-stats .st { background:var(--surface2); border:1px solid var(--border); border-radius:6px; padding:4px 10px; }
+.topbar-stats .st strong { color:var(--accent2); }
+
+.sidebar { background:var(--surface); border-right:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; }
+.main-area { position:relative; }
+
+/* === TABS === */
+.tabs { display:flex; border-bottom:1px solid var(--border); }
+.tab { flex:1; padding:10px 8px; text-align:center; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.8px; cursor:pointer; color:var(--text-muted); border-bottom:2px solid transparent; transition:all .2s; }
+.tab:hover { color:var(--text); }
+.tab.active { color:var(--accent2); border-bottom-color:var(--accent); }
+
+/* === PANELS === */
+.panel { display:none; flex:1; flex-direction:column; overflow:hidden; }
+.panel.active { display:flex; }
+
+/* === PROSPECT LIST === */
+.search-wrap { padding:10px; }
+.search-wrap input { width:100%; padding:8px 12px; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:13px; font-family:inherit; outline:none; }
+.search-wrap input:focus { border-color:var(--accent); }
+.filter-row { display:flex; gap:6px; padding:0 10px 8px; flex-wrap:wrap; }
+.fbtn { padding:3px 8px; border-radius:12px; font-size:10px; font-weight:600; cursor:pointer; border:1px solid var(--border); background:transparent; color:var(--text-muted); transition:all .15s; }
+.fbtn:hover { border-color:var(--accent); color:var(--text); }
+.fbtn.active { background:var(--accent); border-color:var(--accent); color:#fff; }
+
+.prospect-list { flex:1; overflow-y:auto; padding:0 10px 10px; }
+.prospect-list::-webkit-scrollbar { width:4px; }
+.prospect-list::-webkit-scrollbar-thumb { background:var(--border); border-radius:4px; }
+
+.p-card { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:6px; cursor:pointer; transition:all .15s; }
+.p-card:hover { border-color:var(--accent); transform:translateX(2px); }
+.p-card.selected { border-color:var(--armstrong); background:var(--armstrong-bg); }
+.p-card .p-name { font-weight:700; font-size:13px; margin-bottom:2px; }
+.p-card .p-meta { font-size:11px; color:var(--text-muted); }
+.p-card .p-tags { display:flex; gap:4px; margin-top:4px; flex-wrap:wrap; }
+.p-tag { font-size:9px; font-weight:600; padding:2px 6px; border-radius:3px; }
+.p-tag.t-healthcare { background:rgba(253,121,168,.12); color:var(--pink); }
+.p-tag.t-manufacturing { background:var(--blue-bg); color:var(--blue); }
+.p-tag.t-education { background:rgba(0,206,201,.12); color:var(--cyan); }
+.p-tag.t-hospitality { background:var(--orange-bg); color:var(--orange); }
+.p-tag.t-financial { background:var(--yellow-bg); color:var(--yellow); }
+.p-tag.t-retail { background:rgba(108,92,231,.12); color:var(--accent2); }
+.p-tag.t-professional { background:rgba(162,155,254,.12); color:var(--accent2); }
+.p-tag.t-government { background:rgba(0,184,148,.12); color:var(--green); }
+.p-tag.t-food { background:var(--orange-bg); color:var(--orange); }
+.p-tag.t-tech { background:var(--blue-bg); color:var(--blue); }
+
+.stage-badge { font-size:9px; font-weight:700; padding:2px 6px; border-radius:3px; text-transform:uppercase; }
+.stage-prospect { background:rgba(139,143,163,.15); color:var(--text-muted); }
+.stage-contacted { background:var(--blue-bg); color:var(--blue); }
+.stage-meeting { background:var(--yellow-bg); color:var(--yellow); }
+.stage-proposal { background:var(--orange-bg); color:var(--orange); }
+.stage-won { background:var(--green-bg); color:var(--green); }
+.stage-lost { background:rgba(214,48,49,.12); color:var(--red); }
+
+/* === PIPELINE === */
+.pipeline-wrap { flex:1; overflow-y:auto; padding:10px; }
+.pipe-col { margin-bottom:16px; }
+.pipe-header { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--text-muted); padding:6px 0; border-bottom:1px solid var(--border); margin-bottom:6px; display:flex; justify-content:space-between; }
+.pipe-header .count { color:var(--accent2); }
+.pipe-items { min-height:30px; }
+
+/* === ANALYTICS === */
+.analytics-wrap { flex:1; overflow-y:auto; padding:12px; }
+.stat-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:16px; }
+.stat-card { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px; text-align:center; }
+.stat-card .sv { font-size:24px; font-weight:800; color:var(--accent2); }
+.stat-card .sl { font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; margin-top:2px; }
+.chart-section { margin-bottom:16px; }
+.chart-section h3 { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--text-muted); margin-bottom:8px; }
+.bar-chart .bar-row { display:flex; align-items:center; margin-bottom:6px; gap:8px; }
+.bar-row .bar-label { font-size:11px; width:100px; text-align:right; color:var(--text-muted); flex-shrink:0; }
+.bar-row .bar-track { flex:1; height:16px; background:var(--bg); border-radius:4px; overflow:hidden; }
+.bar-row .bar-fill { height:100%; border-radius:4px; transition:width .4s; }
+.bar-row .bar-val { font-size:11px; font-weight:600; width:30px; flex-shrink:0; }
+
+/* === ADD PROSPECT FORM === */
+.add-btn { margin:10px; padding:8px; border:1px dashed var(--border); border-radius:8px; background:transparent; color:var(--accent2); font-size:12px; font-weight:600; cursor:pointer; text-align:center; transition:all .2s; }
+.add-btn:hover { border-color:var(--accent); background:rgba(108,92,231,.08); }
+
+/* === DETAIL PANEL === */
+.detail-overlay { position:absolute; top:0; right:0; width:360px; height:100%; background:var(--surface); border-left:1px solid var(--border); z-index:500; transform:translateX(100%); transition:transform .25s; overflow-y:auto; padding:20px; }
+.detail-overlay.open { transform:translateX(0); }
+.detail-overlay .close-btn { position:absolute; top:12px; right:12px; background:none; border:none; color:var(--text-muted); font-size:18px; cursor:pointer; }
+.detail-overlay h2 { font-size:16px; font-weight:700; margin-bottom:4px; padding-right:30px; }
+.detail-overlay .d-meta { color:var(--text-muted); font-size:12px; margin-bottom:16px; }
+.detail-overlay label { display:block; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--text-muted); margin:12px 0 4px; }
+.detail-overlay select, .detail-overlay textarea, .detail-overlay input[type=text], .detail-overlay input[type=number] {
+    width:100%; padding:8px 10px; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:13px; font-family:inherit; outline:none;
+}
+.detail-overlay select:focus, .detail-overlay textarea:focus, .detail-overlay input:focus { border-color:var(--accent); }
+.detail-overlay textarea { min-height:80px; resize:vertical; }
+.detail-overlay .save-btn { margin-top:16px; width:100%; padding:10px; background:var(--accent); border:none; border-radius:6px; color:#fff; font-size:13px; font-weight:600; cursor:pointer; }
+.detail-overlay .save-btn:hover { background:var(--accent2); }
+.detail-overlay .del-btn { margin-top:8px; width:100%; padding:8px; background:none; border:1px solid var(--red); border-radius:6px; color:var(--red); font-size:12px; font-weight:600; cursor:pointer; }
+.detail-overlay .del-btn:hover { background:rgba(214,48,49,.12); }
+
+/* === MAP === */
+#map { width:100%; height:100%; }
+.leaflet-container { background:var(--bg); }
+.coverage-label { background:none !important; border:none !important; font-family:'Inter',sans-serif; font-size:11px; font-weight:700; color:rgba(34,139,34,.7); text-shadow:0 1px 3px rgba(0,0,0,.8); }
+.leaflet-popup-content-wrapper { background:var(--surface) !important; color:var(--text) !important; border:1px solid var(--border) !important; border-radius:8px !important; }
+.leaflet-popup-tip { background:var(--surface) !important; }
+.leaflet-popup-content { font-family:'Inter',sans-serif !important; font-size:13px !important; }
+
+/* MODAL */
+.modal-bg { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,.6); z-index:2000; align-items:center; justify-content:center; }
+.modal-bg.open { display:flex; }
+.modal { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:24px; width:420px; max-height:80vh; overflow-y:auto; }
+.modal h2 { font-size:16px; margin-bottom:16px; }
+.modal label { display:block; font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:.5px; color:var(--text-muted); margin:10px 0 4px; }
+.modal input, .modal select, .modal textarea { width:100%; padding:8px 10px; background:var(--bg); border:1px solid var(--border); border-radius:6px; color:var(--text); font-size:13px; font-family:inherit; outline:none; }
+.modal textarea { min-height:60px; resize:vertical; }
+.modal .modal-btns { display:flex; gap:8px; margin-top:16px; }
+.modal .modal-btns button { flex:1; padding:10px; border-radius:6px; font-size:13px; font-weight:600; cursor:pointer; border:none; }
+.modal .btn-save { background:var(--accent); color:#fff; }
+.modal .btn-cancel { background:var(--surface2); color:var(--text-muted); border:1px solid var(--border); }
+
+/* === TERRITORY INFO === */
+.territory-wrap { flex:1; overflow-y:auto; padding:12px; }
+.t-section { margin-bottom:16px; }
+.t-section h3 { font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:var(--accent2); margin-bottom:8px; padding-bottom:4px; border-bottom:1px solid var(--border); }
+.town-list { display:flex; flex-wrap:wrap; gap:4px; }
+.town-chip { font-size:10px; font-weight:600; padding:3px 8px; border-radius:4px; background:var(--armstrong-bg); color:var(--armstrong); border:1px solid rgba(34,139,34,.3); }
+.comp-chip { font-size:10px; font-weight:600; padding:3px 8px; border-radius:4px; background:rgba(214,48,49,.1); color:var(--red); border:1px solid rgba(214,48,49,.2); }
+</style>
+</head>
+<body>
+
+<div class="app">
+    <!-- TOP BAR -->
+    <div class="topbar">
+        <h1><span class="logo">Armstrong</span><span class="sep">|</span><span class="cmd">Territory Commander</span></h1>
+        <div class="topbar-stats">
+            <div class="st"><strong id="s-total">0</strong> Prospects</div>
+            <div class="st"><strong id="s-pipeline">0</strong> In Pipeline</div>
+            <div class="st">Est. MRC: <strong id="s-mrr">$0</strong></div>
+            <div class="st" style="border-color:var(--armstrong);">Built by <strong style="color:var(--green);">Adam Buzzard</strong></div>
+        </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+        <div class="tabs">
+            <div class="tab active" data-tab="prospects">Prospects</div>
+            <div class="tab" data-tab="pipeline">Pipeline</div>
+            <div class="tab" data-tab="territory">Territory</div>
+            <div class="tab" data-tab="analytics">Analytics</div>
+        </div>
+
+        <!-- PROSPECTS PANEL -->
+        <div class="panel active" id="panel-prospects">
+            <div class="search-wrap"><input type="text" id="p-search" placeholder="🔍 Search prospects..."></div>
+            <div class="filter-row" id="ind-filters"></div>
+            <div class="prospect-list" id="prospect-list"></div>
+            <button class="add-btn" id="add-prospect-btn">+ Add New Prospect</button>
+        </div>
+
+        <!-- PIPELINE PANEL -->
+        <div class="panel" id="panel-pipeline">
+            <div class="pipeline-wrap" id="pipeline-wrap"></div>
+        </div>
+
+        <!-- TERRITORY PANEL -->
+        <div class="panel" id="panel-territory">
+            <div class="territory-wrap">
+                <div class="t-section">
+                    <h3>Armstrong Fiber Coverage</h3>
+                    <div style="font-size:12px; margin-bottom:8px;">
+                        <div style="margin-bottom:4px;">🟢 <strong>Allegany County:</strong> ~67.7% coverage</div>
+                        <div style="margin-bottom:4px;">🟢 <strong>Cattaraugus County:</strong> ~62.1% coverage</div>
+                        <div style="margin-bottom:4px;">🟡 <strong>Steuben County:</strong> ~17.3% coverage</div>
+                    </div>
+                </div>
+                <div class="t-section">
+                    <h3>Armstrong Service Towns</h3>
+                    <div class="town-list" id="town-list"></div>
+                </div>
+                <div class="t-section">
+                    <h3>Competitors Present</h3>
+                    <div class="town-list">
+                        <span class="comp-chip">Spectrum / Charter</span>
+                        <span class="comp-chip">Empire Access (fiber)</span>
+                        <span class="comp-chip">Frontier (DSL)</span>
+                        <span class="comp-chip">Verizon (limited)</span>
+                    </div>
+                </div>
+                <div class="t-section">
+                    <h3>Franchise Agreements</h3>
+                    <div style="font-size:12px; color:var(--text-muted); line-height:1.5;">
+                        Cable providers in NY operate under <strong>municipal franchise agreements</strong> — negotiated individually with each town/village. Armstrong can only sell in towns where it holds an active franchise. Contact each town clerk's office for franchise details.
+                    </div>
+                </div>
+                <div class="t-section">
+                    <h3>Key Intel</h3>
+                    <div style="font-size:12px; color:var(--text-muted); line-height:1.5;">
+                        • Armstrong has built <strong>4,000+ miles of fiber</strong><br>
+                        • <strong>Empire Access</strong> entering Wellsville May 2026 — competitive threat<br>
+                        • Many businesses still on aging <strong>25+ year copper/coax</strong><br>
+                        • Armstrong is <strong>privately held, family-owned 80 years</strong><br>
+                        • MCTV acquisition completed <strong>Feb 2026</strong>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ANALYTICS PANEL -->
+        <div class="panel" id="panel-analytics">
+            <div class="analytics-wrap" id="analytics-wrap"></div>
+        </div>
+    </div>
+
+    <!-- MAP -->
+    <div class="main-area">
+        <div id="map"></div>
+        <div class="detail-overlay" id="detail-panel">
+            <button class="close-btn" id="detail-close">&times;</button>
+            <div id="detail-content"></div>
+        </div>
+    </div>
+</div>
+
+<!-- ADD PROSPECT MODAL -->
+<div class="modal-bg" id="add-modal">
+    <div class="modal">
+        <h2>Add New Prospect</h2>
+        <label>Business Name</label><input type="text" id="m-name">
+        <label>Address</label><input type="text" id="m-address">
+        <label>Town</label>
+        <select id="m-town">
+            <option value="Cuba">Cuba</option><option value="Belfast">Belfast</option><option value="Wellsville">Wellsville</option>
+            <option value="Olean">Olean</option><option value="Salamanca">Salamanca</option><option value="Ellicottville">Ellicottville</option>
+            <option value="Alfred">Alfred</option><option value="Friendship">Friendship</option><option value="Scio">Scio</option>
+            <option value="Angelica">Angelica</option><option value="Andover">Andover</option><option value="Belmont">Belmont</option>
+            <option value="Bolivar">Bolivar</option><option value="Caneadea">Caneadea</option><option value="Fillmore">Fillmore</option>
+            <option value="Franklinville">Franklinville</option><option value="Little Valley">Little Valley</option><option value="Gowanda">Gowanda</option>
+            <option value="Allegany">Allegany</option><option value="St. Bonaventure">St. Bonaventure</option><option value="Hinsdale">Hinsdale</option>
+            <option value="Portville">Portville</option><option value="Limestone">Limestone</option><option value="Cattaraugus">Cattaraugus</option>
+            <option value="Delevan">Delevan</option><option value="East Otto">East Otto</option><option value="Springville">Springville</option>
+            <option value="Arcade">Arcade</option><option value="Greenwood">Greenwood</option><option value="Addison">Addison</option>
+            <option value="Canaseraga">Canaseraga</option><option value="Hornell">Hornell</option><option value="Other">Other</option>
+        </select>
+        <label>Industry</label>
+        <select id="m-industry">
+            <option value="Healthcare">Healthcare</option><option value="Manufacturing">Manufacturing</option><option value="Education">Education</option>
+            <option value="Financial">Financial</option><option value="Hospitality">Hospitality</option><option value="Retail">Retail</option>
+            <option value="Professional">Professional</option><option value="Government">Government</option><option value="Food">Food & Beverage</option>
+            <option value="Tech">Tech / IT</option>
+        </select>
+        <label>Estimated Employees</label><input type="number" id="m-employees" value="10">
+        <label>Est. Monthly Recurring Charge ($)</label><input type="number" id="m-mrc" value="500">
+        <label>Notes</label><textarea id="m-notes"></textarea>
+        <div class="modal-btns">
+            <button class="btn-cancel" id="m-cancel">Cancel</button>
+            <button class="btn-save" id="m-save">Add Prospect</button>
+        </div>
+    </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// === TOWN COORDINATES (approx centers) ===
+const TOWNS = {
+    // === ALLEGANY COUNTY ===
+    "Cuba":         { lat: 42.2173, lng: -78.2754, coverage: true, county: "Allegany" },
+    "Belfast":      { lat: 42.3276, lng: -78.1139, coverage: true, county: "Allegany" },
+    "Wellsville":   { lat: 42.1220, lng: -77.9479, coverage: true, county: "Allegany" },
+    "Fillmore":     { lat: 42.4673, lng: -78.1114, coverage: true, county: "Allegany" },
+    "Canaseraga":   { lat: 42.4637, lng: -77.7783, coverage: true, county: "Allegany" },
+    "Alfred":       { lat: 42.2545, lng: -77.7905, coverage: true, county: "Allegany" },
+    "Friendship":   { lat: 42.2068, lng: -78.1378, coverage: true, county: "Allegany" },
+    "Scio":         { lat: 42.1747, lng: -77.9826, coverage: true, county: "Allegany" },
+    "Angelica":     { lat: 42.3084, lng: -78.0169, coverage: true, county: "Allegany" },
+    "Andover":      { lat: 42.1568, lng: -77.7956, coverage: true, county: "Allegany" },
+    "Belmont":      { lat: 42.2234, lng: -78.0344, coverage: true, county: "Allegany" },
+    "Bolivar":      { lat: 42.0668, lng: -78.1676, coverage: true, county: "Allegany" },
+    "Caneadea":     { lat: 42.3862, lng: -78.1467, coverage: true, county: "Allegany" },
+    // === CATTARAUGUS COUNTY ===
+    "Olean":        { lat: 42.0776, lng: -78.4297, coverage: true, county: "Cattaraugus" },
+    "Salamanca":    { lat: 42.1579, lng: -78.7147, coverage: true, county: "Cattaraugus" },
+    "Ellicottville":{ lat: 42.2768, lng: -78.6697, coverage: true, county: "Cattaraugus" },
+    "Little Valley":{ lat: 42.2526, lng: -78.8036, coverage: true, county: "Cattaraugus" },
+    "Franklinville":{ lat: 42.3370, lng: -78.4572, coverage: true, county: "Cattaraugus" },
+    "Gowanda":      { lat: 42.4632, lng: -78.9355, coverage: true, county: "Cattaraugus" },
+    "Allegany":     { lat: 42.0907, lng: -78.4943, coverage: true, county: "Cattaraugus" },
+    "St. Bonaventure":{ lat: 42.0810, lng: -78.4760, coverage: true, county: "Cattaraugus" },
+    "Hinsdale":     { lat: 42.1534, lng: -78.3897, coverage: true, county: "Cattaraugus" },
+    "Portville":    { lat: 42.0373, lng: -78.3358, coverage: true, county: "Cattaraugus" },
+    "Limestone":    { lat: 42.0262, lng: -78.3790, coverage: true, county: "Cattaraugus" },
+    "Cattaraugus":  { lat: 42.3320, lng: -78.8580, coverage: true, county: "Cattaraugus" },
+    "Delevan":      { lat: 42.4890, lng: -78.4810, coverage: true, county: "Cattaraugus" },
+    "East Otto":    { lat: 42.3980, lng: -78.7480, coverage: true, county: "Cattaraugus" },
+    // === ERIE / WYOMING ===
+    "Springville":  { lat: 42.5084, lng: -78.6667, coverage: true, county: "Erie" },
+    "Arcade":       { lat: 42.5318, lng: -78.4231, coverage: true, county: "Wyoming" },
+    // === STEUBEN COUNTY ===
+    "Greenwood":    { lat: 42.1340, lng: -77.6360, coverage: true, county: "Steuben" },
+    "Addison":      { lat: 42.1012, lng: -77.2337, coverage: true, county: "Steuben" },
+    // === NON-ARMSTRONG (for context) ===
+    "Hornell":      { lat: 42.3284, lng: -77.6613, coverage: false, county: "Steuben" },
+    "Rushford":     { lat: 42.3940, lng: -78.2600, coverage: false, county: "Allegany" },
+};
+
+// === DEFAULT PROSPECTS ===
+const DEFAULT_PROSPECTS = [
+    { id:1, name:"Cutco / Alcas Corporation", town:"Olean", address:"1116 E State St", industry:"Manufacturing", employees:800, mrc:2500, stage:"prospect", notes:"Largest employer in Olean. Knife manufacturing. Multiple buildings — massive bandwidth needs." },
+    { id:2, name:"Olean General Hospital", town:"Olean", address:"515 Main St", industry:"Healthcare", employees:500, mrc:3000, stage:"prospect", notes:"Major healthcare facility. HIPAA compliance needs reliable fiber. Part of Upper Allegheny Health System." },
+    { id:3, name:"St. Bonaventure University", town:"St. Bonaventure", address:"3261 West State Rd", industry:"Education", employees:400, mrc:5000, stage:"prospect", notes:"Private university. ~2,000 students. Massive bandwidth demand for campus." },
+    { id:4, name:"Seneca Allegany Casino", town:"Salamanca", address:"777 Seneca Allegany Blvd", industry:"Hospitality", employees:1000, mrc:4000, stage:"prospect", notes:"24/7 operation. Gaming, hotel, restaurants. Critical uptime requirements." },
+    { id:5, name:"Cuba Memorial Hospital", town:"Cuba", address:"140 W Main St", industry:"Healthcare", employees:150, mrc:1500, stage:"prospect", notes:"Community hospital. Telehealth expansion needs. HIPAA compliance." },
+    { id:6, name:"Napoleon Engineering Services", town:"Olean", address:"250 Canal Rd", industry:"Manufacturing", employees:100, mrc:1200, stage:"prospect", notes:"Precision bearing manufacturer. CAD/CAM data transfer needs." },
+    { id:7, name:"Dresser-Rand (Siemens)", town:"Wellsville", address:"North Main St", industry:"Manufacturing", employees:200, mrc:2000, stage:"prospect", notes:"Turbomachinery manufacturing. Global data transfer requirements." },
+    { id:8, name:"Alfred State College (SUNY)", town:"Alfred", address:"10 Upper College Dr", industry:"Education", employees:350, mrc:3500, stage:"prospect", notes:"State college. Student + admin bandwidth. Multiple campus buildings." },
+    { id:9, name:"Alfred University", town:"Alfred", address:"1 Saxon Dr", industry:"Education", employees:300, mrc:3000, stage:"prospect", notes:"Private university with engineering school. Research data needs." },
+    { id:10, name:"Holiday Valley Resort", town:"Ellicottville", address:"6557 Holiday Valley Rd", industry:"Hospitality", employees:250, mrc:2000, stage:"prospect", notes:"Ski resort + golf + lodging. Seasonal peaks. Guest WiFi + POS systems." },
+    { id:11, name:"Cattaraugus-Allegany BOCES", town:"Olean", address:"1825 Windfall Rd", industry:"Education", employees:200, mrc:2500, stage:"prospect", notes:"Educational services. Multiple locations across two counties." },
+    { id:12, name:"Five Star Bank — Olean", town:"Olean", address:"138 N Union St", industry:"Financial", employees:30, mrc:800, stage:"prospect", notes:"Regional bank with multiple Southern Tier branches. Secure data needs." },
+    { id:13, name:"Community Bank — Wellsville", town:"Wellsville", address:"97 N Main St", industry:"Financial", employees:20, mrc:600, stage:"prospect", notes:"Branch office. PCI compliance requirements." },
+    { id:14, name:"McHone Industries", town:"Salamanca", address:"105 Gates St", industry:"Manufacturing", employees:60, mrc:900, stage:"prospect", notes:"Metal fabrication. CNC machines need reliable connectivity." },
+    { id:15, name:"Northern Lights Candles", town:"Wellsville", address:"130 Commerce Way", industry:"Manufacturing", employees:100, mrc:1000, stage:"prospect", notes:"Candle/fragrance manufacturer. E-commerce operations." },
+    { id:16, name:"PM Research Inc", town:"Wellsville", address:"7777 Lakeshore Dr", industry:"Manufacturing", employees:40, mrc:700, stage:"prospect", notes:"Precision machining. Also operates Precision Armament." },
+    { id:17, name:"Jones Memorial Hospital", town:"Wellsville", address:"191 N Main St", industry:"Healthcare", employees:300, mrc:2000, stage:"prospect", notes:"UR Medicine affiliate. Electronic health records. Telehealth." },
+    { id:18, name:"Salamanca Lumber Co", town:"Salamanca", address:"River St", industry:"Manufacturing", employees:40, mrc:600, stage:"prospect", notes:"Lumber processing. Basic connectivity needs but reliability critical." },
+    { id:19, name:"Cuba Giant Food Mart", town:"Cuba", address:"36 W Main St", industry:"Retail", employees:25, mrc:400, stage:"prospect", notes:"Local grocery chain. POS systems, surveillance, and inventory management connectivity needs." },
+    { id:20, name:"Greater Olean Area Chamber", town:"Olean", address:"301 N Union St", industry:"Professional", employees:8, mrc:300, stage:"prospect", notes:"Chamber of commerce. Key networking hub — gateway to all local businesses." },
+    { id:21, name:"Scott Rotary Seals", town:"Olean", address:"500 N Barry St", industry:"Manufacturing", employees:50, mrc:800, stage:"prospect", notes:"Industrial sealing solutions. Precision manufacturing data needs." },
+    { id:22, name:"Wellsville Veterinary Hospital", town:"Wellsville", address:"4430 State Rte 417", industry:"Healthcare", employees:15, mrc:400, stage:"prospect", notes:"Veterinary clinic. Digital imaging/X-ray systems." },
+    { id:23, name:"KA-BAR Knives", town:"Olean", address:"200 Homer St", industry:"Manufacturing", employees:75, mrc:900, stage:"prospect", notes:"Iconic knife manufacturer. E-commerce + manufacturing floor." },
+    { id:24, name:"Five Star Bank — Cuba", town:"Cuba", address:"3 E Main St", industry:"Financial", employees:12, mrc:500, stage:"prospect", notes:"Local branch. Secure banking data requirements." },
+    { id:25, name:"The Century Manor", town:"Olean", address:"2 Century Ln", industry:"Food", employees:20, mrc:400, stage:"prospect", notes:"Restaurant and event venue. POS systems, guest WiFi, event streaming needs." },
+    { id:26, name:"Cuba Cheese Shoppe", town:"Cuba", address:"53 Genesee St", industry:"Retail", employees:10, mrc:300, stage:"prospect", notes:"Specialty food retail. E-commerce potential." },
+    { id:27, name:"Allegany State Park", town:"Salamanca", address:"2373 ASP Rte 1", industry:"Government", employees:50, mrc:1200, stage:"prospect", notes:"State park. Multiple buildings, visitor center, campground offices." },
+    { id:28, name:"Seneca Nation Admin", town:"Salamanca", address:"90 Ohi:yo Way", industry:"Government", employees:200, mrc:2500, stage:"prospect", notes:"Tribal government offices. Multiple departments and locations." },
+    { id:29, name:"Rehab Center", town:"Olean", address:"1439 Buffalo St", industry:"Healthcare", employees:100, mrc:1000, stage:"prospect", notes:"Rehabilitation center. Patient records and telehealth." },
+    { id:30, name:"Ellicott Development Co", town:"Olean", address:"295 Main St", industry:"Professional", employees:30, mrc:600, stage:"prospect", notes:"Real estate development. Multiple managed properties." },
+    // === SMALL TOWN PROSPECTS ===
+    { id:31, name:"Friendship Central School", town:"Friendship", address:"46 W Main St", industry:"Education", employees:80, mrc:800, stage:"prospect", notes:"K-12 school district. Multiple buildings. Student device bandwidth + admin systems." },
+    { id:32, name:"Friendship Dairies", town:"Friendship", address:"Friendship, NY", industry:"Manufacturing", employees:30, mrc:500, stage:"prospect", notes:"Dairy processing. Refrigeration monitoring + business operations." },
+    { id:33, name:"Scio Central School", town:"Scio", address:"3968 Washington St", industry:"Education", employees:60, mrc:700, stage:"prospect", notes:"Small K-12 district. 1:1 device program needs reliable bandwidth." },
+    { id:34, name:"Angelica Town Hall", town:"Angelica", address:"55 W Main St", industry:"Government", employees:15, mrc:400, stage:"prospect", notes:"Municipal government. Historic village. County seat potential." },
+    { id:35, name:"Belmont Free Library", town:"Belmont", address:"2 Willets Ave", industry:"Government", employees:8, mrc:300, stage:"prospect", notes:"Public library. Community WiFi hotspot. Public access computers." },
+    { id:36, name:"Allegany County Offices", town:"Belmont", address:"7 Court St", industry:"Government", employees:200, mrc:2000, stage:"prospect", notes:"County seat. Multiple departments — DSS, DMV, courts, sheriff. High-value multi-department prospect." },
+    { id:37, name:"Andover Central School", town:"Andover", address:"31 Elm St", industry:"Education", employees:50, mrc:600, stage:"prospect", notes:"K-12 district. Technology integration initiatives." },
+    { id:38, name:"Bolivar-Richburg Central School", town:"Bolivar", address:"100 School St", industry:"Education", employees:70, mrc:700, stage:"prospect", notes:"Consolidated district serving Bolivar and Richburg area." },
+    { id:39, name:"Portville Central School", town:"Portville", address:"500 Elm St", industry:"Education", employees:65, mrc:650, stage:"prospect", notes:"K-12 school district south of Olean." },
+    { id:40, name:"Hinsdale Central School", town:"Hinsdale", address:"3701 Main St", industry:"Education", employees:55, mrc:600, stage:"prospect", notes:"Small district between Cuba and Olean. Growing fiber needs." },
+    { id:41, name:"Windy Ridge Natural Farms", town:"Bolivar", address:"Bolivar, NY", industry:"Retail", employees:12, mrc:350, stage:"prospect", notes:"Farm store + e-commerce. Growing online presence needs bandwidth." },
+    { id:42, name:"Moonwinks Diner", town:"Cuba", address:"1 N Branch St", industry:"Food", employees:15, mrc:300, stage:"prospect", notes:"Popular local restaurant. POS system + guest WiFi connectivity needs." },
+    { id:43, name:"Hinsdale Trading Company", town:"Hinsdale", address:"3894 Rte 16", industry:"Retail", employees:10, mrc:300, stage:"prospect", notes:"General store / trading post. Basic connectivity + POS." },
+    { id:44, name:"Ellicottville Brewing Co", town:"Ellicottville", address:"28 Monroe St", industry:"Food", employees:40, mrc:500, stage:"prospect", notes:"Brewery + restaurant. Multiple locations. POS + guest WiFi at all sites." },
+    { id:45, name:"Dina's Restaurant", town:"Salamanca", address:"58 Main St", industry:"Food", employees:15, mrc:300, stage:"prospect", notes:"Local restaurant. POS system + surveillance." },
+];
+
+// === STATE MANAGEMENT ===
+const STORAGE_KEY = 'tc_prospects_v3';
+let prospects = [];
+let selectedId = null;
+
+function loadProspects() {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+        prospects = JSON.parse(saved);
+    } else {
+        prospects = JSON.parse(JSON.stringify(DEFAULT_PROSPECTS));
+        saveProspects();
+    }
+}
+function saveProspects() { localStorage.setItem(STORAGE_KEY, JSON.stringify(prospects)); }
+function nextId() { return prospects.length ? Math.max(...prospects.map(p=>p.id)) + 1 : 1; }
+
+// === MAP SETUP ===
+const map = L.map('map', { zoomControl: true }).setView([42.22, -78.35], 10);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OSM &copy; Carto', maxZoom: 18
+}).addTo(map);
+
+// Home marker
+L.marker([42.2173, -78.2754], {
+    icon: L.divIcon({ className: '', html: '<div style="background:#6c5ce7;width:14px;height:14px;border-radius:50%;border:3px solid #a29bfe;box-shadow:0 0 12px rgba(108,92,231,.6);"></div>', iconSize:[14,14], iconAnchor:[7,7] })
+}).addTo(map).bindPopup('<strong>🏠 Home Base</strong><br>Cuba, NY 14727');
+
+// Coverage circles for Armstrong towns
+Object.entries(TOWNS).forEach(([name, t]) => {
+    if (t.coverage) {
+        L.circle([t.lat, t.lng], {
+            radius: name === 'Olean' || name === 'Salamanca' ? 4500 : name === 'Wellsville' ? 3500 : 2500,
+            color: '#228B22', fillColor: '#228B22', fillOpacity: 0.08, weight: 1, opacity: 0.3
+        }).addTo(map);
+        L.marker([t.lat, t.lng], {
+            icon: L.divIcon({ className: 'coverage-label', html: name, iconSize: [80, 16], iconAnchor: [40, 8] })
+        }).addTo(map);
+    }
+});
+
+// Prospect markers
+const prospectMarkers = {};
+function refreshMapMarkers() {
+    Object.values(prospectMarkers).forEach(m => map.removeLayer(m));
+    prospects.forEach(p => {
+        const t = TOWNS[p.town];
+        if (!t) return;
+        const jitter = (p.id * 0.001) % 0.01;
+        const colors = { prospect:'#7b7f96', contacted:'#0984e3', meeting:'#fdcb6e', proposal:'#e17055', won:'#00b894', lost:'#d63031' };
+        const c = colors[p.stage] || '#7b7f96';
+        const marker = L.circleMarker([t.lat + jitter, t.lng + jitter * 1.5], {
+            radius: 6, fillColor: c, color: '#fff', weight: 1, fillOpacity: 0.9
+        }).addTo(map);
+        marker.bindPopup(`<strong>${p.name}</strong><br>${p.town}<br><em>${p.industry}</em><br>MRC: $${p.mrc}/mo`);
+        marker.on('click', () => openDetail(p.id));
+        prospectMarkers[p.id] = marker;
+    });
+}
+
+// === TABS ===
+document.querySelectorAll('.tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
+        if (tab.dataset.tab === 'analytics') renderAnalytics();
+        if (tab.dataset.tab === 'pipeline') renderPipeline();
+    });
+});
+
+// === INDUSTRY FILTERS ===
+function buildFilters() {
+    const inds = [...new Set(prospects.map(p => p.industry))].sort();
+    const container = document.getElementById('ind-filters');
+    container.innerHTML = '<span class="fbtn active" data-f="all">All</span>';
+    inds.forEach(i => {
+        container.innerHTML += `<span class="fbtn" data-f="${i}">${i}</span>`;
+    });
+    container.querySelectorAll('.fbtn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            container.querySelectorAll('.fbtn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderProspectList();
+        });
+    });
+}
+
+// === PROSPECT LIST ===
+function renderProspectList() {
+    const search = document.getElementById('p-search').value.toLowerCase();
+    const activeFilter = document.querySelector('#ind-filters .fbtn.active')?.dataset.f || 'all';
+    const list = document.getElementById('prospect-list');
+    const filtered = prospects.filter(p => {
+        if (activeFilter !== 'all' && p.industry !== activeFilter) return false;
+        if (search && !(p.name + ' ' + p.town + ' ' + p.industry).toLowerCase().includes(search)) return false;
+        return true;
+    });
+    list.innerHTML = filtered.map(p => `
+        <div class="p-card ${p.id === selectedId ? 'selected' : ''}" data-id="${p.id}">
+            <div class="p-name">${p.name}</div>
+            <div class="p-meta">📍 ${p.town} · ${p.employees} emp · $${p.mrc}/mo MRC</div>
+            <div class="p-tags">
+                <span class="p-tag t-${p.industry.toLowerCase()}">${p.industry}</span>
+                <span class="stage-badge stage-${p.stage}">${p.stage}</span>
+            </div>
+        </div>
+    `).join('');
+    list.querySelectorAll('.p-card').forEach(card => {
+        card.addEventListener('click', () => openDetail(parseInt(card.dataset.id)));
+    });
+    updateStats();
+}
+document.getElementById('p-search').addEventListener('input', renderProspectList);
+
+// === DETAIL PANEL ===
+function openDetail(id) {
+    selectedId = id;
+    const p = prospects.find(x => x.id === id);
+    if (!p) return;
+    const panel = document.getElementById('detail-panel');
+    const content = document.getElementById('detail-content');
+    const stageOptions = ['prospect','contacted','meeting','proposal','won','lost'].map(s =>
+        `<option value="${s}" ${p.stage===s?'selected':''}>${s.charAt(0).toUpperCase()+s.slice(1)}</option>`
+    ).join('');
+    content.innerHTML = `
+        <h2>${p.name}</h2>
+        <div class="d-meta">📍 ${p.town} · ${p.industry} · ${p.employees} employees</div>
+        <label>Pipeline Stage</label>
+        <select id="d-stage">${stageOptions}</select>
+        <label>Est. Monthly Recurring ($)</label>
+        <input type="number" id="d-mrc" value="${p.mrc}">
+        <label>Address</label>
+        <input type="text" id="d-address" value="${p.address || ''}">
+        <label>Notes</label>
+        <textarea id="d-notes">${p.notes || ''}</textarea>
+        <button class="save-btn" id="d-save">💾 Save Changes</button>
+        <button class="del-btn" id="d-delete">🗑 Remove Prospect</button>
+    `;
+    panel.classList.add('open');
+    document.getElementById('d-save').addEventListener('click', () => {
+        p.stage = document.getElementById('d-stage').value;
+        p.mrc = parseInt(document.getElementById('d-mrc').value) || 0;
+        p.address = document.getElementById('d-address').value;
+        p.notes = document.getElementById('d-notes').value;
+        saveProspects(); renderProspectList(); refreshMapMarkers(); renderPipeline();
+    });
+    document.getElementById('d-delete').addEventListener('click', () => {
+        if (confirm('Remove ' + p.name + '?')) {
+            prospects = prospects.filter(x => x.id !== id);
+            saveProspects(); panel.classList.remove('open'); selectedId = null;
+            renderProspectList(); refreshMapMarkers();
+        }
+    });
+    renderProspectList();
+}
+document.getElementById('detail-close').addEventListener('click', () => {
+    document.getElementById('detail-panel').classList.remove('open');
+    selectedId = null; renderProspectList();
+});
+
+// === ADD PROSPECT ===
+document.getElementById('add-prospect-btn').addEventListener('click', () => {
+    document.getElementById('add-modal').classList.add('open');
+});
+document.getElementById('m-cancel').addEventListener('click', () => {
+    document.getElementById('add-modal').classList.remove('open');
+});
+document.getElementById('m-save').addEventListener('click', () => {
+    const name = document.getElementById('m-name').value.trim();
+    if (!name) return alert('Enter a business name');
+    prospects.push({
+        id: nextId(), name, town: document.getElementById('m-town').value,
+        address: document.getElementById('m-address').value, industry: document.getElementById('m-industry').value,
+        employees: parseInt(document.getElementById('m-employees').value) || 10,
+        mrc: parseInt(document.getElementById('m-mrc').value) || 500,
+        stage: 'prospect', notes: document.getElementById('m-notes').value
+    });
+    saveProspects(); buildFilters(); renderProspectList(); refreshMapMarkers();
+    document.getElementById('add-modal').classList.remove('open');
+    ['m-name','m-address','m-notes'].forEach(id => document.getElementById(id).value = '');
+});
+
+// === PIPELINE ===
+function renderPipeline() {
+    const stages = ['prospect','contacted','meeting','proposal','won','lost'];
+    const wrap = document.getElementById('pipeline-wrap');
+    wrap.innerHTML = stages.map(s => {
+        const items = prospects.filter(p => p.stage === s);
+        const total = items.reduce((a, p) => a + p.mrc, 0);
+        return `
+            <div class="pipe-col">
+                <div class="pipe-header">
+                    <span>${s.toUpperCase()} <span class="count">(${items.length})</span></span>
+                    <span>$${total.toLocaleString()}/mo</span>
+                </div>
+                <div class="pipe-items">
+                    ${items.map(p => `
+                        <div class="p-card" data-id="${p.id}">
+                            <div class="p-name">${p.name}</div>
+                            <div class="p-meta">📍 ${p.town} · $${p.mrc}/mo</div>
+                        </div>
+                    `).join('')}
+                </div>
+            </div>
+        `;
+    }).join('');
+    wrap.querySelectorAll('.p-card').forEach(card => {
+        card.addEventListener('click', () => openDetail(parseInt(card.dataset.id)));
+    });
+}
+
+// === ANALYTICS ===
+function renderAnalytics() {
+    const wrap = document.getElementById('analytics-wrap');
+    const total = prospects.length;
+    const inPipeline = prospects.filter(p => p.stage !== 'prospect' && p.stage !== 'lost').length;
+    const totalMRC = prospects.reduce((a, p) => a + p.mrc, 0);
+    const wonMRC = prospects.filter(p => p.stage === 'won').reduce((a, p) => a + p.mrc, 0);
+    const indCounts = {};
+    prospects.forEach(p => { indCounts[p.industry] = (indCounts[p.industry] || 0) + 1; });
+    const townCounts = {};
+    prospects.forEach(p => { townCounts[p.town] = (townCounts[p.town] || 0) + 1; });
+    const maxInd = Math.max(...Object.values(indCounts));
+    const maxTown = Math.max(...Object.values(townCounts));
+
+    wrap.innerHTML = `
+        <div class="stat-grid">
+            <div class="stat-card"><div class="sv">${total}</div><div class="sl">Total Prospects</div></div>
+            <div class="stat-card"><div class="sv">${inPipeline}</div><div class="sl">In Pipeline</div></div>
+            <div class="stat-card"><div class="sv">$${totalMRC.toLocaleString()}</div><div class="sl">Total Addressable MRC</div></div>
+            <div class="stat-card"><div class="sv">$${wonMRC.toLocaleString()}</div><div class="sl">Won MRC</div></div>
+        </div>
+        <div class="chart-section">
+            <h3>By Industry</h3>
+            <div class="bar-chart">
+                ${Object.entries(indCounts).sort((a,b) => b[1]-a[1]).map(([k,v]) => `
+                    <div class="bar-row">
+                        <span class="bar-label">${k}</span>
+                        <div class="bar-track"><div class="bar-fill" style="width:${v/maxInd*100}%; background:var(--accent);"></div></div>
+                        <span class="bar-val">${v}</span>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+        <div class="chart-section">
+            <h3>By Town</h3>
+            <div class="bar-chart">
+                ${Object.entries(townCounts).sort((a,b) => b[1]-a[1]).map(([k,v]) => `
+                    <div class="bar-row">
+                        <span class="bar-label">${k}</span>
+                        <div class="bar-track"><div class="bar-fill" style="width:${v/maxTown*100}%; background:var(--armstrong);"></div></div>
+                        <span class="bar-val">${v}</span>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    `;
+}
+
+// === TERRITORY TOWN LIST ===
+function renderTownList() {
+    const container = document.getElementById('town-list');
+    container.innerHTML = Object.entries(TOWNS).filter(([,t]) => t.coverage).map(([name, t]) =>
+        `<span class="town-chip">${name} (${t.county})</span>`
+    ).join('');
+}
+
+// === STATS BAR ===
+function updateStats() {
+    document.getElementById('s-total').textContent = prospects.length;
+    const pipeline = prospects.filter(p => !['prospect','lost'].includes(p.stage));
+    document.getElementById('s-pipeline').textContent = pipeline.length;
+    document.getElementById('s-mrr').textContent = '$' + prospects.reduce((a,p) => a + p.mrc, 0).toLocaleString();
+}
+
+// === INIT ===
+loadProspects();
+buildFilters();
+renderProspectList();
+refreshMapMarkers();
+renderTownList();
+updateStats();
+</script>
+</body>
+</html>
